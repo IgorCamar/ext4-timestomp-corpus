@@ -27,7 +27,7 @@ ISTAT_LABELS = {"Accessed": "atime", "File Modified": "mtime",
 PLASO_LABELS = {"Last Access Time": "atime", "Content Modification Time": "mtime",
                 "Metadata Modification Time": "ctime", "Creation Time": "crtime"}
 PLASO_IMAGE = "ext4tc-plaso"  # local tag set by harness/setup_tools.sh
-CONDITIONS = ("no activity", "light activity", "busy", "128-byte inodes")
+CONDITIONS = ("no activity", "light activity", "busy", "128-byte inodes", "data=journal", "data=writeback")
 COLUMNS = ("scenario", "op", "technique", "condition", "target", "fjta", "fjta_fields", "fjta_missed_fields",
            "fjta_other_files", "tsk_values_correct", "plaso_values_correct", "inode_signs")
 
@@ -63,8 +63,8 @@ def manipulated_fields(op: dict) -> set[str]:
     if op["technique"] == "T4" and op.get("action") == "modify":
         return {"mtime", "ctime"}
     fields = {"T1": set(op.get("fields", ["atime", "mtime"])),
-              "T2": {"atime", "mtime"}, "T3": set(op.get("fields", [])),
-              "T4": set(FIELDS)}[op["technique"]]
+              "T2": {"atime", "mtime"}, "T4": set(FIELDS),
+              **dict.fromkeys(("T3", "T5", "T6"), set(op.get("fields", [])))}[op["technique"]]
     return fields & op["after"].keys()  # 128-byte inodes have no crtime
 
 
@@ -180,9 +180,20 @@ def run_plaso(img: Path) -> tuple[str | None, str]:
 def condition(m: dict) -> str:
     if m["filesystem"].get("inode_size", 256) == 128:
         return "128-byte inodes"
+    if m["filesystem"].get("journal_mode", "ordered") != "ordered":  # these also have light activity
+        return f"data={m['filesystem']['journal_mode']}"
     if m.get("background_files"):
         return "busy"
     return "light activity" if m.get("post_activity", {}).get("files") else "no activity"
+
+
+def variant(op: dict) -> str:
+    """Technique as shown in the tables, with what sets the operation apart."""
+    detail = {"T3": "mounted" if op.get("while_mounted") else "",
+              "T4": "modify" if op.get("action") == "modify" else "",
+              "T5": "" if op.get("update_checksum", True) else "old checksum",
+              "T6": "arbitrary" if op.get("nsec") else "zero"}.get(op["technique"], "")
+    return op["technique"] + (f" ({detail})" if detail else "")
 
 
 def evaluate(mpath: Path, fjta_dir: Path, raw: Path | None = None, plaso: bool = False) -> list[dict]:
@@ -221,7 +232,7 @@ def evaluate(mpath: Path, fjta_dir: Path, raw: Path | None = None, plaso: bool =
         truth = {f: final[f] for f in FIELDS if f in final}
         correct = shown == truth and all(body[ino][f] == v["sec"] for f, v in truth.items())
         rows.append({"scenario": m["scenario"], "op": op["index"], "technique": op["technique"],
-                     "condition": condition(m), "mounted": bool(op.get("while_mounted")),
+                     "condition": condition(m), "variant": variant(op),
                      "target": op["target"], **classify(op, final, flagged, targets),
                      "tsk_values_correct": "yes" if correct else "no",
                      "plaso_values_correct": plaso_result(timeline, ino, truth) if plaso else "not run",
@@ -231,10 +242,9 @@ def evaluate(mpath: Path, fjta_dir: Path, raw: Path | None = None, plaso: bool =
 
 def matrix(rows: list[dict], value) -> list[str]:
     """Technique x condition table; `value` gives the text of one operation."""
-    label = lambda r: r["technique"] + (" (mounted)" if r["mounted"] else "")  # noqa: E731
     lines = ["| Technique | " + " | ".join(CONDITIONS) + " |", "|---|" + "---|" * len(CONDITIONS)]
-    for tech in sorted({label(r) for r in rows}):
-        cells = [", ".join(sorted({value(r) for r in rows if label(r) == tech and r["condition"] == c})) or "-"
+    for tech in sorted({r["variant"] for r in rows}):
+        cells = [", ".join(sorted({value(r) for r in rows if r["variant"] == tech and r["condition"] == c})) or "-"
                  for c in CONDITIONS]
         lines.append(f"| {tech} | " + " | ".join(cells) + " |")
     return lines

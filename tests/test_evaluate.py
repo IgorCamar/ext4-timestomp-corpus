@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
 from evaluate import (classify, condition, fjta_flags, inode_signs, matrix, parse_bodyfile,  # noqa: E402
-                      parse_istat, parse_plaso, plaso_result)
+                      parse_istat, parse_plaso, plaso_result, variant)
 
 FIELDS = ("atime", "mtime", "ctime", "crtime")
 REAL, FAKE = {"sec": 2000, "nsec": 5}, {"sec": 1000, "nsec": 5}
@@ -77,9 +77,16 @@ class Scoring(unittest.TestCase):
         self.assertEqual(condition({**m, "filesystem": {"inode_size": 128}}), "128-byte inodes")
 
     def test_matrix_separates_mounted_edits(self):
-        row = {"technique": "T3", "condition": "busy", "mounted": False, "x": "a"}
-        lines = matrix([row, {**row, "mounted": True, "x": "b"}], lambda r: r["x"])
-        self.assertEqual(lines[2:], ["| T3 | - | - | a | - |", "| T3 (mounted) | - | - | b | - |"])
+        row = {"condition": "busy", "variant": variant({"technique": "T3"}), "x": "a"}
+        lines = matrix([row, {**row, "variant": variant({"technique": "T3", "while_mounted": True}), "x": "b"}], lambda r: r["x"])
+        self.assertEqual(lines[2:], ["| T3 | - | - | a | - | - | - |", "| T3 (mounted) | - | - | b | - | - | - |"])
+
+    def test_variants(self):
+        self.assertEqual(variant({"technique": "T4", "action": "modify"}), "T4 (modify)")
+        self.assertEqual(variant({"technique": "T5", "update_checksum": False}), "T5 (old checksum)")
+        self.assertEqual(variant({"technique": "T5", "update_checksum": True}), "T5")
+        self.assertEqual(variant({"technique": "T6", "nsec": 0}), "T6 (zero)")
+        self.assertEqual(variant({"technique": "T6", "nsec": 5}), "T6 (arbitrary)")
 
     def test_istat_and_bodyfile(self):
         t = parse_istat("Accessed:\t1970-01-01 00:33:20.000000005 (UTC)\n"
