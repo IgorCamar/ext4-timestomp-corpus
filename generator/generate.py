@@ -113,6 +113,8 @@ def apply_op(img: Image, op: dict) -> None:
             raise RuntimeError("T4 changes the system clock: run only in the VM "
                                "with EXT4TC_DISPOSABLE_VM=1")
         img.mount()
+        if op.get("action", "create") == "create":  # before the shift: only the file gets the fake time
+            img.p(target).parent.mkdir(parents=True, exist_ok=True)
         real = dt.datetime.now(dt.timezone.utc)
         try:
             sh("date", "-u", "-s", op["value"])
