@@ -20,6 +20,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
@@ -27,7 +29,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).parent))
 from inspect_inode import read_inode  # noqa: E402
 
-TECHNIQUES = {"T0", "T1", "T2", "T3", "T4"}
+TECHNIQUES = {"T0", "T1", "T2", "T3", "T4",       # manipulation (T0: none)
+              "C1", "C2", "C3", "C4", "C5"}       # legitimate use, see README
 DEBUGFS_FIELDS = {"atime", "mtime", "ctime", "crtime"}
 
 
@@ -44,7 +47,7 @@ def sha256(path: Path) -> str:
 
 
 def in_disposable_vm() -> bool:
-    """T4 changes the system clock, so it only runs where that is harmless."""
+    """T4 and C4 change the system clock, so they only run where that is harmless."""
     return os.environ.get("EXT4TC_DISPOSABLE_VM") == "1"
 
 
@@ -78,6 +81,40 @@ class Image:
         return self.mnt / rel.lstrip("/")
 
 
+@contextmanager
+def shifted_clock(date: str):
+    """Run a block with the system clock set to `date`, then put it back."""
+    if not in_disposable_vm():
+        raise RuntimeError("this technique changes the system clock: run only in the VM "
+                           "with EXT4TC_DISPOSABLE_VM=1")
+    real, started = time.time(), time.monotonic()
+    try:
+        sh("date", "-u", "-s", date)
+        yield
+        sh("sync")
+    finally:
+        time.clock_settime(time.CLOCK_REALTIME, real + time.monotonic() - started)
+
+
+def copy_from_outside(img: Image, op: dict) -> None:
+    """C1-C3: bring an old file from another file system, as a backup or package would."""
+    dest = img.p(op["target"])
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="ext4tc-src-") as tmp:
+        src = Path(tmp) / dest.name
+        src.write_bytes(os.urandom(op.get("size", 1024)))
+        old = int(dt.datetime.fromisoformat(op["value"].replace("Z", "+00:00")).timestamp())
+        os.utime(src, (old, old))
+        if op["technique"] == "C1":
+            sh("cp", "-p", str(src), str(dest))
+        elif op["technique"] == "C2":
+            sh("tar", "-C", tmp, "-cf", f"{tmp}.tar", dest.name)
+            sh("tar", "-C", str(dest.parent), "-xf", f"{tmp}.tar")
+            os.unlink(f"{tmp}.tar")
+        else:
+            sh("rsync", "-a", str(src), str(dest))
+
+
 def to_debugfs_time(value: str) -> str:
     """ISO 8601 -> debugfs format YYYYMMDDHHMMSS (UTC)."""
     t = dt.datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(dt.timezone.utc)
@@ -109,24 +146,34 @@ def apply_op(img: Image, op: dict) -> None:
                f"set_inode_field {target} {field} {to_debugfs_time(op['value'])}",
                str(img.path))
     elif tech == "T4":  # create or modify the file under a shifted clock
-        if not in_disposable_vm():
-            raise RuntimeError("T4 changes the system clock: run only in the VM "
-                               "with EXT4TC_DISPOSABLE_VM=1")
         img.mount()
         if op.get("action", "create") == "create":  # before the shift: only the file gets the fake time
             img.p(target).parent.mkdir(parents=True, exist_ok=True)
-        real = dt.datetime.now(dt.timezone.utc)
-        try:
-            sh("date", "-u", "-s", op["value"])
+        with shifted_clock(op["value"]):
             action = op.get("action", "create")
             if action == "create":
                 img.p(target).write_bytes(os.urandom(op.get("size", 1024)))
             elif action == "modify":
                 with open(img.p(target), "ab") as f:
                     f.write(b"x")
-            sh("sync")
-        finally:
-            sh("date", "-u", "-s", real.strftime("%Y-%m-%d %H:%M:%S"))
+    elif tech in ("C1", "C2", "C3"):
+        img.mount()
+        copy_from_outside(img, op)
+    elif tech == "C4":  # the clock was fast, was corrected, and the file is still in use
+        img.mount()
+        img.p(target).parent.mkdir(parents=True, exist_ok=True)
+        with shifted_clock(f"@{int(time.time()) + op['fast_by_s']}"):
+            img.p(target).write_bytes(os.urandom(op.get("size", 1024)))
+        with open(img.p(target), "ab") as f:
+            f.write(b"x")
+    elif tech == "C5":  # ordinary use: edit, change permissions, rename and back
+        img.mount()
+        p, other = img.p(target), img.p(target + ".renamed")
+        with open(p, "ab") as f:
+            f.write(b"x")
+        p.chmod(0o600)
+        p.rename(other)
+        other.rename(p)
     else:
         raise ValueError(f"unknown technique {tech}")
 
@@ -146,6 +193,29 @@ def snapshot(img: Image, target: str) -> dict:
         return {"path": target, "exists": False}
 
 
+def background(img: Image, count: int) -> None:
+    """Files that were already there, 50 per directory."""
+    for i in range(count):
+        p = img.p(f"data/d{i // 50:03d}/f{i:05d}.bin")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(os.urandom(int.from_bytes(os.urandom(2), "big") % 16384))
+
+
+def post_activity(img: Image, files: int = 0, rounds: int = 1) -> None:
+    """New 4 KiB files. With several rounds, each one also deletes the files of
+    the round before and ends in a sync, so the journal keeps moving."""
+    previous: list[Path] = []
+    for _ in range(rounds if files else 0):
+        img.mount()
+        for p in previous:
+            p.unlink()
+        previous = [img.p(f"noise_{os.urandom(4).hex()}.bin") for _ in range(files)]
+        for p in previous:
+            p.write_bytes(os.urandom(4096))
+        if rounds > 1:
+            sh("sync")
+
+
 def build(recipe_path: Path, out_dir: Path) -> Path:
     recipe = yaml.safe_load(recipe_path.read_text())
     sid = recipe["id"]
@@ -153,6 +223,7 @@ def build(recipe_path: Path, out_dir: Path) -> Path:
     img = Image(out_dir / f"{sid}.img", recipe.get("filesystem", {}))
     img.create()
     img.mount()
+    background(img, recipe.get("background_files", 0))
     for f in recipe.get("files", []):
         p = img.p(f["path"])
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -174,9 +245,7 @@ def build(recipe_path: Path, out_dir: Path) -> Path:
             entry["source_after"] = snapshot(img, op["source"])
         ops_log.append(entry)
 
-    for _ in range(recipe.get("post_activity", {}).get("files", 0)):
-        img.mount()
-        (img.p(f"noise_{os.urandom(4).hex()}.bin")).write_bytes(os.urandom(4096))
+    post_activity(img, **recipe.get("post_activity", {}))
     img.umount()
     shutil.rmtree(img.mnt, ignore_errors=True)
 
@@ -201,6 +270,8 @@ def build(recipe_path: Path, out_dir: Path) -> Path:
             "generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         },
         "filesystem": recipe.get("filesystem", {}),
+        "background_files": recipe.get("background_files", 0),
+        "post_activity": recipe.get("post_activity", {}),
         "operations": ops_log,
         "final_state": final_state,
     }

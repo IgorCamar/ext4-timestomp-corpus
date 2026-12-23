@@ -1,0 +1,15 @@
+id: t0_control_busy
+description: Control. Files created normally, no timestamp manipulation, on a larger image in heavier use.
+filesystem:
+  size_mb: 256
+  inode_size: 256
+  journal_mode: ordered
+background_files: 2000
+files:
+  - {path: docs/report.txt, size: 2048}
+  - {path: bin/tool.bin, size: 8192}
+operations:
+  - {technique: T0, target: bin/tool.bin}
+post_activity:
+  files: 20
+  rounds: 10

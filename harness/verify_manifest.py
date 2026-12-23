@@ -106,6 +106,24 @@ def check_op(op: dict) -> list[str]:
         for f in stamped:
             near(f, shifted, "shifted clock time")
         unchanged(f for f in FIELDS if f not in stamped)
+    elif tech in ("C1", "C2", "C3"):  # an old file arrives from another file system
+        old = parse_time(op["value"])
+        equals("mtime", old, "source value")
+        if tech == "C1":  # cp -p also keeps atime
+            equals("atime", old, "source value")
+        else:
+            near("atime", real, "real time")
+        near("ctime", real, "real time")
+        near("crtime", real, "real time")
+    elif tech == "C4":  # created with a fast clock, edited after the correction
+        for f in ("atime", "crtime"):
+            near(f, real + op["fast_by_s"], "fast clock time")
+        for f in ("mtime", "ctime"):
+            near(f, real, "real time")
+    elif tech == "C5":
+        for f in ("mtime", "ctime"):
+            near(f, real, "real time")
+        unchanged(("atime", "crtime"))
     else:
         problems.append(f"no expected effect defined for {tech}")
     return problems

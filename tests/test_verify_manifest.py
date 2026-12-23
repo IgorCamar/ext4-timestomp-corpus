@@ -28,6 +28,8 @@ def op(tech, after, before=None, **extra):
 
 MISSING = {"path": "f", "exists": False}
 KEPT_NS = {"sec": FAKE["sec"], "nsec": NOW["nsec"]}
+FAST = {"sec": NOW["sec"] + 3600, "nsec": 7}
+LATER = {"sec": NOW["sec"] + 1, "nsec": 7}
 VALID = {
     "T0": op("T0", inode()),
     "T1": op("T1", inode(atime=FAKE, mtime=FAKE)),
@@ -35,6 +37,11 @@ VALID = {
              source_before=inode(atime=FAKE, mtime=FAKE), source_after=inode(mtime=FAKE)),
     "T3": op("T3", inode(crtime=KEPT_NS), fields=["crtime"]),
     "T4": op("T4", inode(**{f: KEPT_NS for f in FIELDS}), MISSING),
+    "C1": op("C1", inode(atime=FAKE, mtime=FAKE), MISSING),
+    "C2": op("C2", inode(mtime=FAKE), MISSING),
+    "C3": op("C3", inode(mtime=FAKE), MISSING),
+    "C4": op("C4", inode(atime=FAST, crtime=FAST), MISSING, fast_by_s=3600),
+    "C5": op("C5", inode(mtime=LATER, ctime=LATER)),
 }
 
 

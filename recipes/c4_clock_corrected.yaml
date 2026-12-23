@@ -1,0 +1,15 @@
+id: c4_clock_corrected
+description: Legitimate. A file is created while the clock is one hour fast and edited after the clock was corrected.
+filesystem:
+  size_mb: 64
+  inode_size: 256
+  journal_mode: ordered
+files:
+  - {path: docs/report.txt, size: 2048}
+operations:
+  - technique: C4
+    target: bin/tool.bin
+    size: 8192
+    fast_by_s: 3600
+post_activity:
+  files: 0

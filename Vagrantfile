@@ -14,7 +14,7 @@ Vagrant.configure("2") do |config|
   config.vm.provision "shell", inline: <<-SHELL
     set -e
     apt-get update -q
-    apt-get install -y -q e2fsprogs python3 python3-yaml sleuthkit
+    apt-get install -y -q e2fsprogs python3 python3-yaml rsync
     # T4 changes the clock: stop time sync so it is not undone mid-operation
     timedatectl set-ntp false || true
     echo 'export EXT4TC_DISPOSABLE_VM=1' > /etc/profile.d/ext4tc.sh

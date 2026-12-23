@@ -1,0 +1,15 @@
+id: c3_rsync_light
+description: Legitimate. rsync -a restores an old file from another file system, followed by light activity.
+filesystem:
+  size_mb: 64
+  inode_size: 256
+  journal_mode: ordered
+files:
+  - {path: docs/report.txt, size: 2048}
+operations:
+  - technique: C3
+    target: bin/tool.bin
+    size: 8192
+    value: "2019-06-01T08:00:00Z"
+post_activity:
+  files: 20
