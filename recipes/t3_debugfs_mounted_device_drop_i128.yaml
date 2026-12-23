@@ -1,0 +1,18 @@
+id: t3_debugfs_mounted_device_drop_i128
+description: debugfs rewrites all three timestamps through the loop device of the mounted image, and the kernel caches are dropped, on 128-byte inodes.
+filesystem:
+  size_mb: 64
+  inode_size: 128
+  journal_mode: ordered
+files:
+  - {path: bin/tool.bin, size: 8192}
+operations:
+  - technique: T3
+    target: bin/tool.bin
+    fields: [ctime, mtime, atime]
+    value: "2020-01-15T09:30:00Z"
+    while_mounted: true
+    via: device
+    drop_caches: true
+post_activity:
+  files: 0

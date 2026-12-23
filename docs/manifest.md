@@ -13,7 +13,7 @@ One JSON file per image.
 | `operations[]` | One entry per operation, in order |
 | `final_state` | Timestamps of every touched file after all operations and post-activity |
 
-Each operation keeps its recipe fields (`technique`, `target`, `fields`, `value`, ...) and adds:
+Each operation keeps its recipe fields (`technique`, `target`, `fields`, `value`, ...). In T3, `while_mounted` says whether the image was mounted, `via: device` that `debugfs` wrote to the loop device instead of the image file, and `drop_caches` whether the kernel caches were dropped afterwards. It adds:
 
 - `real_time_utc`: when it was applied;
 - `before` / `after`: the target's inode number and timestamps, read from the image with `debugfs` (not from the page cache). A mounted image is synced, not unmounted, so reading adds no gap to the journal sequence;

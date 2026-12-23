@@ -1,0 +1,18 @@
+id: t3_debugfs_mounted_device_light
+description: debugfs rewrites all four timestamps through the loop device of the mounted image, without dropping the kernel caches, followed by light activity.
+filesystem:
+  size_mb: 64
+  inode_size: 256
+  journal_mode: ordered
+files:
+  - {path: bin/tool.bin, size: 8192}
+operations:
+  - technique: T3
+    target: bin/tool.bin
+    fields: [crtime, ctime, mtime, atime]
+    value: "2020-01-15T09:30:00Z"
+    while_mounted: true
+    via: device
+    drop_caches: false
+post_activity:
+  files: 20

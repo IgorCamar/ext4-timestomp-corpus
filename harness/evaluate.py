@@ -27,7 +27,8 @@ ISTAT_LABELS = {"Accessed": "atime", "File Modified": "mtime",
 PLASO_LABELS = {"Last Access Time": "atime", "Content Modification Time": "mtime",
                 "Metadata Modification Time": "ctime", "Creation Time": "crtime"}
 PLASO_IMAGE = "ext4tc-plaso"  # local tag set by harness/setup_tools.sh
-CONDITIONS = ("no activity", "light activity", "busy", "128-byte inodes", "data=journal", "data=writeback")
+CONDITIONS = ("no activity", "light activity", "busy", "128-byte inodes", "data=journal", "data=writeback",
+              "target changed later")
 COLUMNS = ("scenario", "op", "technique", "condition", "target", "fjta", "fjta_fields", "fjta_missed_fields",
            "fjta_other_files", "tsk_values_correct", "plaso_values_correct", "inode_signs")
 
@@ -69,10 +70,10 @@ def manipulated_fields(op: dict) -> set[str]:
 
 
 def edit_lost(op: dict, final: dict) -> bool:
-    """True if the image ended up with the values from before the operation."""
+    """True if none of the false values is left in the image."""
     fields = manipulated_fields(op)
     return bool(fields) and op["before"].get("exists") is not False and all(
-        final.get(f) == op["before"].get(f) for f in fields)
+        final.get(f) != op["after"].get(f) for f in fields)
 
 
 def classify(op: dict, final: dict, flagged: dict[int, dict] | None, targets: set[int]) -> dict:
@@ -182,6 +183,8 @@ def condition(m: dict) -> str:
         return "128-byte inodes"
     if m["filesystem"].get("journal_mode", "ordered") != "ordered":  # these also have light activity
         return f"data={m['filesystem']['journal_mode']}"
+    if m.get("post_activity", {}).get("chmod"):
+        return "target changed later"
     if m.get("background_files"):
         return "busy"
     return "light activity" if m.get("post_activity", {}).get("files") else "no activity"
@@ -189,7 +192,9 @@ def condition(m: dict) -> str:
 
 def variant(op: dict) -> str:
     """Technique as shown in the tables, with what sets the operation apart."""
-    detail = {"T3": "mounted" if op.get("while_mounted") else "",
+    mounted = ["mounted"] * bool(op.get("while_mounted")) + ["device"] * (op.get("via") == "device") \
+        + ["caches dropped"] * bool(op.get("drop_caches"))
+    detail = {"T3": ", ".join(mounted),
               "T4": "modify" if op.get("action") == "modify" else "",
               "T5": "" if op.get("update_checksum", True) else "old checksum",
               "T6": "arbitrary" if op.get("nsec") else "zero"}.get(op["technique"], "")

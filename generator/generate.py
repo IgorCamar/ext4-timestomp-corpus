@@ -96,6 +96,10 @@ class Image:
                     raise RuntimeError(f"{self.path} is still in use after umount")
                 time.sleep(0.05)
 
+    def device(self) -> str:
+        """Loop device of the mounted image."""
+        return sh("losetup", "-j", str(self.path)).split(":")[0]
+
     def p(self, rel: str) -> Path:
         return self.mnt / rel.lstrip("/")
 
@@ -160,8 +164,11 @@ def apply_op(img: Image, op: dict) -> None:
         img.p(target).parent.mkdir(parents=True, exist_ok=True)
         sh("cp", "--preserve=timestamps", str(img.p(op["source"])), str(img.p(target)))
     elif tech == "T3":  # debugfs writes the inode directly
+        written_to = str(img.path)
         if op.get("while_mounted"):
-            img.mount()  # reproduces the risky live edit described by Kroll (2025)
+            img.mount()
+            if op.get("via") == "device":  # as on a live system; the kernel caches the device, not the file
+                written_to = img.device()
         else:
             img.umount()
         for field in op["fields"]:
@@ -169,7 +176,10 @@ def apply_op(img: Image, op: dict) -> None:
                 raise ValueError(f"T3 field not supported: {field}")
             sh("debugfs", "-w", "-R",
                f"set_inode_field {target} {field} {to_debugfs_time(op['value'])}",
-               str(img.path))
+               written_to)
+        if op.get("drop_caches"):  # makes the kernel read the edited inode again
+            sh("sync")
+            Path("/proc/sys/vm/drop_caches").write_text("3")
     elif tech == "T4":  # create or modify the file under a shifted clock
         img.mount()
         if op.get("action", "create") == "create":  # before the shift: only the file gets the fake time
@@ -237,9 +247,13 @@ def background(img: Image, count: int) -> None:
         p.write_bytes(os.urandom(int.from_bytes(os.urandom(2), "big") % 16384))
 
 
-def post_activity(img: Image, files: int = 0, rounds: int = 1) -> None:
+def post_activity(img: Image, files: int = 0, rounds: int = 1, chmod: str | None = None) -> None:
     """New 4 KiB files. With several rounds, each one also deletes the files of
-    the round before and ends in a sync, so the journal keeps moving."""
+    the round before and ends in a sync, so the journal keeps moving. `chmod`
+    names a file that gets new permissions, which makes the kernel write its inode."""
+    if chmod:
+        img.mount()
+        img.p(chmod).chmod(0o600)
     previous: list[Path] = []
     for _ in range(rounds if files else 0):
         img.mount()
