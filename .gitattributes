@@ -1,0 +1,3 @@
+# Scripts and recipes run in a Linux VM: keep LF on every platform
+* text=auto eol=lf
+*.img binary

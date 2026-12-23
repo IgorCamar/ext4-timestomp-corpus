@@ -1,0 +1,5 @@
+# Images are published on Zenodo, not in git
+build/
+*.img
+.vagrant/
+__pycache__/
