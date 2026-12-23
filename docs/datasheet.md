@@ -6,7 +6,8 @@ What the corpus contains, how it was made and what it can and cannot be used for
 |---|---|
 | Name | ext4-timestomp-corpus |
 | Version | 0.1.0 |
-| Author | Igor Câmara |
+| Author | Igor C. C. Silva ([ORCID](https://orcid.org/0009-0009-5906-4176)) |
+| DOI | [10.5281/zenodo.25577910](https://doi.org/10.5281/zenodo.25577910) |
 | Contents | 80 ext4 images, 80 manifests, raw output of three tools |
 | Size | About 315 MB to download, 8.4 GiB uncompressed (62 images of 64 MiB and 18 of 256 MiB) |
 | Licence | CC BY 4.0 for images and manifests, Apache-2.0 for the code |
@@ -84,7 +85,7 @@ None. The images are published as the generator left them, only compressed for d
 ## Distribution
 
 - **Code, recipes and final tables:** https://github.com/IgorCamar/ext4-timestomp-corpus
-- **Images, manifests and raw output:** Zenodo. `SHA256SUMS` lists every file.
+- **Images, manifests and raw output:** Zenodo, [10.5281/zenodo.25577910](https://doi.org/10.5281/zenodo.25577910). `SHA256SUMS` lists every file.
 
 A new build from the recipes gives images with the same effects but different hashes, because contents are random and times are real. To refer to an exact image, cite the published version.
 
