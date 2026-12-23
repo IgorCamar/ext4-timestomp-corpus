@@ -85,7 +85,7 @@ The controls are **legitimate** operations. A tool that flags them raises a fals
 
 ## Scenarios
 
-One recipe per scenario, 70 in total. The suffix gives the variant:
+One recipe per scenario, 80 in total. The suffix gives the variant:
 
 | Suffix | Variant | T0–T6 | C1–C5 |
 |---|---|---|---|
@@ -94,8 +94,9 @@ One recipe per scenario, 70 in total. The suffix gives the variant:
 | `_busy` | 256 MiB, 2,000 existing files, then 10 rounds that create 20 files and delete the previous 20 | yes | yes |
 | `_i128` | 128-byte inodes, which have no crtime and no nanoseconds | yes, except T6 | yes |
 | `_journal`, `_writeback` | As `_light`, mounted with `data=journal` or `data=writeback` instead of `data=ordered` | T0–T3 | no |
+| `_chmod` | The manipulated file gets new permissions afterwards | T3 through the device | no |
 
-Some techniques have two sets: T3 unmounted (`t3_debugfs`) and mounted (`t3_debugfs_mounted`), T4 creating (`t4_clock`) and modifying a file (`t4_clock_modify`), T5 with a correct (`t5_raw`) and an old checksum (`t5_raw_old_checksum`), and T6 with zero (`t6_zero_ns`) and arbitrary nanoseconds (`t6_arbitrary_ns`).
+Some techniques have two sets: T3 unmounted (`t3_debugfs`), mounted and written through the image file (`t3_debugfs_mounted`) or through the loop device (`t3_debugfs_mounted_device`, and `_device_drop` if the kernel caches are dropped afterwards), T4 creating (`t4_clock`) and modifying a file (`t4_clock_modify`), T5 with a correct (`t5_raw`) and an old checksum (`t5_raw_old_checksum`), and T6 with zero (`t6_zero_ns`) and arbitrary nanoseconds (`t6_arbitrary_ns`).
 
 To add a scenario, copy a file in `recipes/`, give it a new `id` and run the generator on it.
 

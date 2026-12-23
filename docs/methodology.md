@@ -10,7 +10,7 @@ How the images are built, how the ground truth is read and how the tools are sco
 2. Mount it with the journal mode of the recipe, `data=ordered` unless the scenario says otherwise.
 3. Write the background files, if any, and the files listed in the recipe. All content is random.
 4. Apply the operations in order. Read the timestamps of the target before and after each one.
-5. Run the later activity, if any: new 4 KiB files, in one or more rounds. With several rounds, each one deletes the files of the previous round and ends with `sync`.
+5. Run the later activity, if any: a `chmod` of the target, or new 4 KiB files in one or more rounds. With several rounds, each one deletes the files of the previous round and ends with `sync`.
 6. Unmount, wait until no process uses the image any more, read the final timestamps of every file named in the recipe, and hash the image with SHA-256.
 
 ### How each operation is applied
@@ -20,7 +20,7 @@ How the images are built, how the ground truth is read and how the tools are sco
 | T0 | Nothing |
 | T1 | `touch -a -d` and `touch -m -d`, one call per timestamp |
 | T2 | `cp --preserve=timestamps`, from a source made old with T1 |
-| T3 | `debugfs -w -R "set_inode_field ..."`, one call per timestamp, with the image unmounted or mounted (`while_mounted`) |
+| T3 | `debugfs -w -R "set_inode_field ..."`, one call per timestamp, with the image unmounted or mounted (`while_mounted`). When mounted, it writes to the image file or to the loop device (`via: device`), and the kernel caches can be dropped afterwards (`drop_caches`) |
 | T4 | The clock is set to the false date, the file is created or gets one more byte, `sync` runs and the clock is put back |
 | T5 | `generator/raw_inode.py` writes the timestamps into the image file, unmounted, without the kernel or e2fsprogs. The inode checksum is recalculated or left as it was (`update_checksum`) |
 | T6 | `debugfs -w -R "set_inode_field ... <field>_extra ..."`, unmounted. Only the nanoseconds change; the two epoch bits of the same field are kept |
@@ -33,6 +33,18 @@ How the images are built, how the ground truth is read and how the tools are sco
 T4 and C4 change the system clock. They refuse to run unless `EXT4TC_DISPOSABLE_VM=1` is set. The clock is restored from a monotonic timer, so the time spent in the operation is kept.
 
 The generator uses a private mount namespace, so services that start when the clock jumps do not keep an image in use.
+
+### Why the mounted T3 has several forms
+
+On a live system, `debugfs` writes to the block device, which the kernel also caches. Pomeranz (2024) shows that `stat` keeps the old timestamps until the caches are dropped. Writing to the image file behind a loop device is different: it bypasses that cache.
+
+| Set | `debugfs` writes to | Caches dropped | Represents |
+|---|---|---|---|
+| `t3_debugfs_mounted` | image file | no | Editing the image or virtual disk from outside while it is in use |
+| `t3_debugfs_mounted_device` | loop device | no | Editing a live system |
+| `t3_debugfs_mounted_device_drop` | loop device | yes | Editing a live system and making the change visible |
+
+**Do not take `t3_debugfs_mounted` as a live system edit.** In that set, later activity in other files brings the original timestamps back. Through the device, the edit stays. The `_chmod` variants change the target itself afterwards: without dropping the caches the original values return, and after dropping them only ctime changes. `final_state` in each manifest shows what is left.
 
 ### Why T5 has two forms
 
@@ -83,7 +95,7 @@ FJTA raises `TIMESTOMP` events, so it is scored against the ground truth. A file
 | detected | The manipulated file was flagged. The next columns list which timestamps were flagged and which were not. |
 | missed | The false timestamps are in the image and nothing was flagged. |
 | other file only | The file was not flagged, but another one was. |
-| nothing left to detect | The final image holds the original values. |
+| nothing left to detect | The final image holds none of the false values. |
 | no alarm (correct) / false alarm | T0 and the legitimate operations C1–C5. Any flagged file counts as a false alarm. |
 | tool error | The tool stopped with an error. |
 
@@ -102,7 +114,7 @@ This column lists two well-known signs visible in the `istat` output alone: a ti
 
 ### Conditions
 
-The conditions are the scenario variants: no activity, light activity (`_light`), busy (`_busy`), 128-byte inodes (`_i128`), and light activity with `data=journal` (`_journal`) or `data=writeback` (`_writeback`). `-` means that there is no such scenario.
+The conditions are the scenario variants: no activity, light activity (`_light`), busy (`_busy`), 128-byte inodes (`_i128`), and light activity with `data=journal` (`_journal`) or `data=writeback` (`_writeback`), and a later change to the target itself (`_chmod`). `-` means that there is no such scenario.
 
 ## 5. Persistence
 
@@ -120,13 +132,14 @@ The conditions are the scenario variants: no activity, light activity (`_light`)
 The final tables are kept in git, so each version of the code carries the results it produced.
 
 - **From the published images:** the tables can be compared line by line.
-- **From a new build:** content is random and times are real, so hashes and times differ. What repeats is the effect of each technique. For the first 34 scenarios, the FJTA outcome for the manipulated file was the same in five builds. The other 36 were built twice and evaluated once. The names under "Other files flagged" and the zero nanoseconds of T4 and C4 can change.
+- **From a new build:** content is random and times are real, so hashes and times differ. What repeats is the effect of each technique. For the first 34 scenarios, the FJTA outcome for the manipulated file was the same in five builds. The other 46 were evaluated once. The names under "Other files flagged" and the zero nanoseconds of T4 and C4 can change.
 
 ## 7. Limitations
 
 - Synthetic images of 64 and 256 MiB with one manipulated binary each. The results say how a tool treats each technique, not how often it succeeds on real systems.
 - The controls are chosen because they look like manipulation. The share of false alarms among them is not a false alarm rate.
 - One kernel version, one e2fsprogs version and one distribution.
+- The device of the mounted edits is a loop device, not a physical disk.
 - `data=journal` and `data=writeback` are covered only for T0–T3, with light activity. FJTA documents only `data=ordered` as supported, so its results there are outside its stated scope.
 - Only one of the evaluated tools raises alarms.
 - Persistence is measured on 64 MiB images, with the target in the same inode table block as the later activity.
