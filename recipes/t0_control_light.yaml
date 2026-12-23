@@ -1,0 +1,13 @@
+id: t0_control_light
+description: Control with light activity afterwards. No timestamp manipulation.
+filesystem:
+  size_mb: 64
+  inode_size: 256
+  journal_mode: ordered
+files:
+  - {path: docs/report.txt, size: 2048}
+  - {path: bin/tool.bin, size: 8192}
+operations:
+  - {technique: T0, target: bin/tool.bin}
+post_activity:
+  files: 20

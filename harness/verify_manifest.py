@@ -124,6 +124,12 @@ def main(mpath: str) -> int:
         print(f"op {op['index']} {op['technique']} on {op['target']}: changed {op_summary}")
         problems += [f"op {op['index']} ({op['technique']}): {p}" for p in check_op(op)]
 
+    last = {op["target"]: op["after"] for op in m["operations"]}
+    for target, after in last.items():  # allowed, but the reader should know
+        lost = [f for f in FIELDS if after.get(f) != m["final_state"][target].get(f)]
+        if lost:
+            print(f"NOTE: {target}: {', '.join(lost)} changed again after the operation")
+
     for target, after in m["final_state"].items():
         if after.get("exists") is False:
             continue
