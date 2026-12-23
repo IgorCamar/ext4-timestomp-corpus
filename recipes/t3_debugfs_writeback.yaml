@@ -1,0 +1,16 @@
+id: t3_debugfs_writeback
+description: debugfs rewrites all four timestamps on the unmounted image, followed by light activity, mounted with data=writeback.
+filesystem:
+  size_mb: 64
+  inode_size: 256
+  journal_mode: writeback
+files:
+  - {path: bin/tool.bin, size: 8192}
+operations:
+  - technique: T3
+    target: bin/tool.bin
+    fields: [crtime, ctime, mtime, atime]
+    value: "2020-01-15T09:30:00Z"
+    while_mounted: false
+post_activity:
+  files: 20

@@ -28,8 +28,9 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
 from inspect_inode import read_inode  # noqa: E402
+from raw_inode import write_timestamps  # noqa: E402
 
-TECHNIQUES = {"T0", "T1", "T2", "T3", "T4",       # manipulation (T0: none)
+TECHNIQUES = {"T0", "T1", "T2", "T3", "T4", "T5", "T6",  # manipulation (T0: none)
               "C1", "C2", "C3", "C4", "C5"}       # legitimate use, see README
 DEBUGFS_FIELDS = {"atime", "mtime", "ctime", "crtime"}
 
@@ -44,6 +45,17 @@ def sha256(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def private_mounts() -> None:
+    """Hide the mounts of this process from the rest of the system.
+
+    A clock jump makes systemd start overdue services, some with their own copy
+    of the mount table. While one runs, an unmounted image is still in use and
+    can change after its hash was taken.
+    """
+    os.unshare(os.CLONE_NEWNS)
+    sh("mount", "--make-rprivate", "/")
 
 
 def in_disposable_vm() -> bool:
@@ -61,6 +73,8 @@ class Image:
     def create(self) -> None:
         sh("truncate", "-s", f"{self.fs.get('size_mb', 64)}M", str(self.path))
         args = ["mkfs.ext4", "-q", "-F", "-I", str(self.fs.get("inode_size", 256))]
+        if self.fs.get("journal_mb"):  # otherwise mkfs.ext4 chooses by image size
+            args += ["-J", f"size={self.fs['journal_mb']}"]
         if self.fs.get("label"):
             args += ["-L", self.fs["label"]]
         sh(*args, str(self.path))
@@ -76,6 +90,15 @@ class Image:
             sh("sync")
             sh("umount", str(self.mnt))
             self.mounted = False
+            deadline = time.monotonic() + 10
+            while sh("losetup", "-j", str(self.path)):  # still in use, so it can still change
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f"{self.path} is still in use after umount")
+                time.sleep(0.05)
+
+    def device(self) -> str:
+        """Loop device of the mounted image."""
+        return sh("losetup", "-j", str(self.path)).split(":")[0]
 
     def p(self, rel: str) -> Path:
         return self.mnt / rel.lstrip("/")
@@ -121,6 +144,12 @@ def to_debugfs_time(value: str) -> str:
     return t.strftime("%Y%m%d%H%M%S")
 
 
+def to_stamp(value: str) -> dict:
+    """ISO 8601 -> {"sec", "nsec"}."""
+    t = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return {"sec": int(t.replace(microsecond=0).timestamp()), "nsec": t.microsecond * 1000}
+
+
 def apply_op(img: Image, op: dict) -> None:
     tech, target = op["technique"], op["target"]
     if tech == "T0":
@@ -135,8 +164,11 @@ def apply_op(img: Image, op: dict) -> None:
         img.p(target).parent.mkdir(parents=True, exist_ok=True)
         sh("cp", "--preserve=timestamps", str(img.p(op["source"])), str(img.p(target)))
     elif tech == "T3":  # debugfs writes the inode directly
+        written_to = str(img.path)
         if op.get("while_mounted"):
-            img.mount()  # reproduces the risky live edit described by Kroll (2025)
+            img.mount()
+            if op.get("via") == "device":  # as on a live system; the kernel caches the device, not the file
+                written_to = img.device()
         else:
             img.umount()
         for field in op["fields"]:
@@ -144,7 +176,10 @@ def apply_op(img: Image, op: dict) -> None:
                 raise ValueError(f"T3 field not supported: {field}")
             sh("debugfs", "-w", "-R",
                f"set_inode_field {target} {field} {to_debugfs_time(op['value'])}",
-               str(img.path))
+               written_to)
+        if op.get("drop_caches"):  # makes the kernel read the edited inode again
+            sh("sync")
+            Path("/proc/sys/vm/drop_caches").write_text("3")
     elif tech == "T4":  # create or modify the file under a shifted clock
         img.mount()
         if op.get("action", "create") == "create":  # before the shift: only the file gets the fake time
@@ -156,6 +191,17 @@ def apply_op(img: Image, op: dict) -> None:
             elif action == "modify":
                 with open(img.p(target), "ab") as f:
                     f.write(b"x")
+    elif tech == "T5":  # bytes written into the image file, without kernel or e2fsprogs
+        img.umount()
+        stamp = to_stamp(op["value"])
+        write_timestamps(img.path, "/" + target.lstrip("/"), {f: stamp for f in op["fields"]},
+                         op["update_checksum"])
+    elif tech == "T6":  # only the nanoseconds change; the low 2 bits extend the seconds
+        img.umount()
+        now = read_inode(str(img.path), "/" + target.lstrip("/"))
+        for field in op["fields"]:
+            extra = op["nsec"] << 2 | (now[field]["sec"] >> 32 & 3)
+            sh("debugfs", "-w", "-R", f"set_inode_field {target} {field}_extra {extra}", str(img.path))
     elif tech in ("C1", "C2", "C3"):
         img.mount()
         copy_from_outside(img, op)
@@ -201,9 +247,13 @@ def background(img: Image, count: int) -> None:
         p.write_bytes(os.urandom(int.from_bytes(os.urandom(2), "big") % 16384))
 
 
-def post_activity(img: Image, files: int = 0, rounds: int = 1) -> None:
+def post_activity(img: Image, files: int = 0, rounds: int = 1, chmod: str | None = None) -> None:
     """New 4 KiB files. With several rounds, each one also deletes the files of
-    the round before and ends in a sync, so the journal keeps moving."""
+    the round before and ends in a sync, so the journal keeps moving. `chmod`
+    names a file that gets new permissions, which makes the kernel write its inode."""
+    if chmod:
+        img.mount()
+        img.p(chmod).chmod(0o600)
     previous: list[Path] = []
     for _ in range(rounds if files else 0):
         img.mount()
@@ -287,6 +337,7 @@ def main() -> None:
     a = ap.parse_args()
     if os.geteuid() != 0:
         sys.exit("run as root inside the VM (mount and debugfs -w need it)")
+    private_mounts()
     for r in a.recipes:
         print(build(r, a.out))
 

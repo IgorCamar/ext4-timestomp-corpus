@@ -1,0 +1,16 @@
+id: c5_ordinary_use_busy
+description: Legitimate. An existing file is edited, gets new permissions and is renamed, on a larger image in heavier use.
+filesystem:
+  size_mb: 256
+  inode_size: 256
+  journal_mode: ordered
+background_files: 2000
+files:
+  - {path: docs/report.txt, size: 2048}
+  - {path: bin/tool.bin, size: 8192}
+operations:
+  - technique: C5
+    target: bin/tool.bin
+post_activity:
+  files: 20
+  rounds: 10

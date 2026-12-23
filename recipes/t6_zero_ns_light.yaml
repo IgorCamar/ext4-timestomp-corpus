@@ -1,0 +1,15 @@
+id: t6_zero_ns_light
+description: debugfs sets the nanoseconds of all four timestamps to zero and keeps the seconds, on the unmounted image, followed by light activity.
+filesystem:
+  size_mb: 64
+  inode_size: 256
+  journal_mode: ordered
+files:
+  - {path: bin/tool.bin, size: 8192}
+operations:
+  - technique: T6
+    target: bin/tool.bin
+    fields: [crtime, ctime, mtime, atime]
+    nsec: 0
+post_activity:
+  files: 20

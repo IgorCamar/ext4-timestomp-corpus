@@ -1,0 +1,18 @@
+id: t4_clock_modify_busy
+description: Existing file modified while the system clock is set back (only in the disposable VM), on a larger image in heavier use.
+filesystem:
+  size_mb: 256
+  inode_size: 256
+  journal_mode: ordered
+background_files: 2000
+files:
+  - {path: docs/report.txt, size: 2048}
+  - {path: bin/tool.bin, size: 8192}
+operations:
+  - technique: T4
+    target: bin/tool.bin
+    action: modify
+    value: "2020-07-01 12:00:00"
+post_activity:
+  files: 20
+  rounds: 10

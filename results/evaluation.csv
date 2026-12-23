@@ -1,39 +1,87 @@
 scenario,op,technique,condition,target,fjta,fjta_fields,fjta_missed_fields,fjta_other_files,tsk_values_correct,plaso_values_correct,inode_signs
 c1_cp_from_outside,0,C1,no activity,bin/tool.bin,false alarm,"atime, mtime",-,tool.bin,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
+c1_cp_from_outside_busy,0,C1,busy,bin/tool.bin,false alarm,-,-,f00259.bin,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
+c1_cp_from_outside_i128,0,C1,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
 c1_cp_from_outside_light,0,C1,light activity,bin/tool.bin,false alarm,"atime, mtime",-,tool.bin,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
 c2_tar_extract,0,C2,no activity,bin/tool.bin,false alarm,mtime,-,tool.bin,yes,yes,"mtime < crtime, zero ns: mtime"
+c2_tar_extract_busy,0,C2,busy,bin/tool.bin,false alarm,-,-,f00259.bin,yes,yes,"mtime < crtime, zero ns: mtime"
+c2_tar_extract_i128,0,C2,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
 c2_tar_extract_light,0,C2,light activity,bin/tool.bin,false alarm,mtime,-,tool.bin,yes,yes,"mtime < crtime, zero ns: mtime"
 c3_rsync,0,C3,no activity,bin/tool.bin,false alarm,mtime,-,tool.bin,yes,yes,"mtime < crtime, zero ns: mtime"
+c3_rsync_busy,0,C3,busy,bin/tool.bin,false alarm,-,-,f00259.bin,yes,yes,"mtime < crtime, zero ns: mtime"
+c3_rsync_i128,0,C3,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
 c3_rsync_light,0,C3,light activity,bin/tool.bin,false alarm,mtime,-,tool.bin,yes,yes,"mtime < crtime, zero ns: mtime"
 c4_clock_corrected,0,C4,no activity,bin/tool.bin,false alarm,"ctime, mtime",-,tool.bin,yes,yes,"mtime < crtime, ctime < crtime, zero ns: atime crtime"
+c4_clock_corrected_busy,0,C4,busy,bin/tool.bin,false alarm,-,-,278,yes,yes,"mtime < crtime, ctime < crtime, zero ns: atime crtime"
+c4_clock_corrected_i128,0,C4,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
 c4_clock_corrected_light,0,C4,light activity,bin/tool.bin,false alarm,"ctime, mtime",-,tool.bin,yes,yes,"mtime < crtime, ctime < crtime"
 c5_ordinary_use,0,C5,no activity,bin/tool.bin,no alarm (correct),-,-,-,yes,yes,-
+c5_ordinary_use_busy,0,C5,busy,bin/tool.bin,no alarm (correct),-,-,-,yes,yes,-
+c5_ordinary_use_i128,0,C5,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
 c5_ordinary_use_light,0,C5,light activity,bin/tool.bin,no alarm (correct),-,-,-,yes,yes,-
 t0_control,0,T0,no activity,bin/tool.bin,no alarm (correct),-,-,-,yes,yes,-
 t0_control_busy,0,T0,busy,bin/tool.bin,no alarm (correct),-,-,-,yes,yes,-
 t0_control_i128,0,T0,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
+t0_control_journal,0,T0,data=journal,bin/tool.bin,no alarm (correct),-,-,-,yes,yes,-
 t0_control_light,0,T0,light activity,bin/tool.bin,no alarm (correct),-,-,-,yes,yes,-
+t0_control_writeback,0,T0,data=writeback,bin/tool.bin,no alarm (correct),-,-,-,yes,yes,-
 t1_touch,0,T1,no activity,bin/tool.bin,detected,"atime, mtime",-,-,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
 t1_touch_busy,0,T1,busy,bin/tool.bin,other file only,-,-,f00259.bin,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
 t1_touch_i128,0,T1,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
+t1_touch_journal,0,T1,data=journal,bin/tool.bin,detected,"atime, mtime",-,-,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
 t1_touch_light,0,T1,light activity,bin/tool.bin,detected,"atime, mtime",-,-,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
+t1_touch_writeback,0,T1,data=writeback,bin/tool.bin,detected,"atime, mtime",-,-,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
 t2_cp_preserve,0,T1,no activity,docs/old_manual.txt,detected,"atime, mtime",-,-,yes,yes,"mtime < crtime, zero ns: mtime"
 t2_cp_preserve,1,T2,no activity,bin/tool.bin,detected,"atime, mtime",-,-,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
 t2_cp_preserve_busy,0,T1,busy,docs/old_manual.txt,other file only,-,-,277,yes,yes,"mtime < crtime, zero ns: mtime"
 t2_cp_preserve_busy,1,T2,busy,bin/tool.bin,other file only,-,-,277,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
 t2_cp_preserve_i128,0,T1,128-byte inodes,docs/old_manual.txt,tool error,-,-,-,yes,yes,-
 t2_cp_preserve_i128,1,T2,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
+t2_cp_preserve_journal,0,T1,data=journal,docs/old_manual.txt,detected,"atime, mtime",-,-,yes,yes,"mtime < crtime, zero ns: mtime"
+t2_cp_preserve_journal,1,T2,data=journal,bin/tool.bin,detected,"atime, mtime",-,-,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
 t2_cp_preserve_light,0,T1,light activity,docs/old_manual.txt,detected,"atime, mtime",-,-,yes,yes,"mtime < crtime, zero ns: mtime"
 t2_cp_preserve_light,1,T2,light activity,bin/tool.bin,detected,"atime, mtime",-,-,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
+t2_cp_preserve_writeback,0,T1,data=writeback,docs/old_manual.txt,detected,"atime, mtime",-,-,yes,yes,"mtime < crtime, zero ns: mtime"
+t2_cp_preserve_writeback,1,T2,data=writeback,bin/tool.bin,detected,"atime, mtime",-,-,yes,yes,"atime < crtime, mtime < crtime, zero ns: atime mtime"
 t3_debugfs,0,T3,no activity,bin/tool.bin,missed,-,-,-,yes,yes,-
 t3_debugfs_busy,0,T3,busy,bin/tool.bin,other file only,-,-,f00258.bin,yes,yes,-
 t3_debugfs_i128,0,T3,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
+t3_debugfs_journal,0,T3,data=journal,bin/tool.bin,detected,"atime, ctime, mtime",crtime,-,yes,yes,-
 t3_debugfs_light,0,T3,light activity,bin/tool.bin,detected,"atime, ctime, mtime",crtime,-,yes,yes,-
 t3_debugfs_mounted,0,T3,no activity,bin/tool.bin,missed,-,-,-,yes,yes,-
 t3_debugfs_mounted_busy,0,T3,busy,bin/tool.bin,nothing left to detect,-,-,-,yes,yes,-
+t3_debugfs_mounted_device,0,T3,no activity,bin/tool.bin,missed,-,-,-,yes,yes,-
+t3_debugfs_mounted_device_busy,0,T3,busy,bin/tool.bin,other file only,-,-,f00258.bin,yes,yes,-
+t3_debugfs_mounted_device_chmod,0,T3,target changed later,bin/tool.bin,nothing left to detect,-,-,-,yes,yes,-
+t3_debugfs_mounted_device_drop,0,T3,no activity,bin/tool.bin,missed,-,-,-,yes,yes,-
+t3_debugfs_mounted_device_drop_busy,0,T3,busy,bin/tool.bin,other file only,-,-,f00258.bin,yes,yes,-
+t3_debugfs_mounted_device_drop_chmod,0,T3,target changed later,bin/tool.bin,detected,"atime, crtime, mtime",ctime,-,yes,yes,-
+t3_debugfs_mounted_device_drop_i128,0,T3,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
+t3_debugfs_mounted_device_drop_light,0,T3,light activity,bin/tool.bin,detected,"atime, ctime, mtime",crtime,-,yes,yes,-
+t3_debugfs_mounted_device_i128,0,T3,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
+t3_debugfs_mounted_device_light,0,T3,light activity,bin/tool.bin,detected,"atime, ctime, mtime",crtime,-,yes,yes,-
 t3_debugfs_mounted_i128,0,T3,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
 t3_debugfs_mounted_light,0,T3,light activity,bin/tool.bin,nothing left to detect,-,-,-,yes,yes,-
+t3_debugfs_writeback,0,T3,data=writeback,bin/tool.bin,detected,"atime, ctime, mtime",crtime,-,yes,yes,-
 t4_clock,0,T4,no activity,bin/tool.bin,other file only,-,-,bin,yes,yes,zero ns: atime mtime ctime crtime
 t4_clock_busy,0,T4,busy,bin/tool.bin,other file only,-,-,"bin, f00259.bin",yes,yes,-
 t4_clock_i128,0,T4,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
 t4_clock_light,0,T4,light activity,bin/tool.bin,other file only,-,-,bin,yes,yes,-
+t4_clock_modify,0,T4,no activity,bin/tool.bin,detected,"ctime, mtime",-,-,yes,yes,"mtime < crtime, ctime < crtime, zero ns: mtime ctime"
+t4_clock_modify_busy,0,T4,busy,bin/tool.bin,other file only,-,-,f00259.bin,yes,yes,"mtime < crtime, ctime < crtime, zero ns: mtime ctime"
+t4_clock_modify_i128,0,T4,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
+t4_clock_modify_light,0,T4,light activity,bin/tool.bin,detected,"ctime, mtime",-,-,yes,yes,"mtime < crtime, ctime < crtime, zero ns: mtime ctime"
+t5_raw,0,T5,no activity,bin/tool.bin,missed,-,-,-,yes,yes,-
+t5_raw_busy,0,T5,busy,bin/tool.bin,other file only,-,-,277,yes,yes,-
+t5_raw_i128,0,T5,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
+t5_raw_light,0,T5,light activity,bin/tool.bin,detected,"atime, ctime, mtime",crtime,-,yes,yes,-
+t5_raw_old_checksum,0,T5,no activity,bin/tool.bin,missed,-,-,-,yes,yes,-
+t5_raw_old_checksum_busy,0,T5,busy,bin/tool.bin,other file only,-,-,f00258.bin,yes,yes,-
+t5_raw_old_checksum_i128,0,T5,128-byte inodes,bin/tool.bin,tool error,-,-,-,yes,yes,-
+t5_raw_old_checksum_light,0,T5,light activity,bin/tool.bin,detected,"atime, ctime, mtime",crtime,-,yes,yes,-
+t6_arbitrary_ns,0,T6,no activity,bin/tool.bin,missed,-,-,-,yes,yes,-
+t6_arbitrary_ns_busy,0,T6,busy,bin/tool.bin,missed,-,-,-,yes,yes,-
+t6_arbitrary_ns_light,0,T6,light activity,bin/tool.bin,missed,-,-,-,yes,yes,-
+t6_zero_ns,0,T6,no activity,bin/tool.bin,missed,-,-,-,yes,yes,zero ns: atime mtime ctime crtime
+t6_zero_ns_busy,0,T6,busy,bin/tool.bin,missed,-,-,-,yes,yes,zero ns: atime mtime ctime crtime
+t6_zero_ns_light,0,T6,light activity,bin/tool.bin,missed,-,-,-,yes,yes,zero ns: atime mtime ctime crtime
