@@ -132,16 +132,18 @@ def apply_op(img: Image, op: dict) -> None:
 
 
 def snapshot(img: Image, target: str) -> dict:
-    """Read the target's timestamps from the image itself (not the page cache)."""
-    was_mounted = img.mounted
-    img.umount()
+    """Read the target's timestamps from the image itself (not the page cache).
+
+    A mounted image stays mounted: `sync` commits the journal and writes the
+    metadata back, so debugfs sees the current inode. Unmounting here would add
+    journal transactions that the recipe did not ask for.
+    """
+    if img.mounted:
+        sh("sync")
     try:
         return read_inode(str(img.path), "/" + target.lstrip("/"))
     except FileNotFoundError:
         return {"path": target, "exists": False}
-    finally:
-        if was_mounted:
-            img.mount()
 
 
 def build(recipe_path: Path, out_dir: Path) -> Path:

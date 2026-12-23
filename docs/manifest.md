@@ -15,7 +15,9 @@ One JSON file per image.
 Each operation keeps its recipe fields (`technique`, `target`, `fields`, `value`, ...) and adds:
 
 - `real_time_utc`: when it was applied;
-- `before` / `after`: the target's inode number and timestamps, read from the image with `debugfs` (not from the page cache);
+- `before` / `after`: the target's inode number and timestamps, read from the image with `debugfs` (not from the page cache). A mounted image is synced, not unmounted, so reading adds no gap to the journal sequence;
 - `source_before` / `source_after` (T2 only): the source file, because reading it can change its atime.
 
 Timestamps are stored as on disk: `{"sec": <int>, "nsec": <int>}`, decoded from the ext4 inode including the extra epoch bits.
+
+`after` and `final_state` can differ, because later operations or activity may change a file again. `final_state` is what the finished image contains.
