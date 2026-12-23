@@ -132,7 +132,7 @@ The conditions are the scenario variants: no activity, light activity (`_light`)
 The final tables are kept in git, so each version of the code carries the results it produced.
 
 - **From the published images:** the tables can be compared line by line.
-- **From a new build:** content is random and times are real, so hashes and times differ. What repeats is the effect of each technique. For the first 34 scenarios, the FJTA outcome for the manipulated file was the same in five builds. The other 46 were evaluated once. The names under "Other files flagged" and the zero nanoseconds of T4 and C4 can change.
+- **From a new build:** content is random and times are real, so hashes and times differ. What repeats is the effect of each technique. Every scenario was built and evaluated with FJTA and The Sleuth Kit five more times, and ten times for the `_busy` and `t3_debugfs_mounted_device` scenarios. The FJTA outcome matched the table every time in 78 of the 80 scenarios. The other two differed in one build out of ten: `t0_control_busy` gave a false alarm and `c3_rsync_busy` gave none. Plaso was run on one build only. The names under "Other files flagged" and the zero nanoseconds of T4 and C4 can change.
 
 ## 7. Limitations
 
