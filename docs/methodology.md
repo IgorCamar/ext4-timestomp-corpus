@@ -44,7 +44,7 @@ On a live system, `debugfs` writes to the block device, which the kernel also ca
 | `t3_debugfs_mounted_device` | loop device | no | Editing a live system |
 | `t3_debugfs_mounted_device_drop` | loop device | yes | Editing a live system and making the change visible |
 
-**Do not take `t3_debugfs_mounted` as a live system edit.** In that set, later activity in other files brings the original timestamps back. Through the device, the edit stays. The `_chmod` variants change the target itself afterwards: without dropping the caches the original values return, and after dropping them only ctime changes. `final_state` in each manifest shows what is left.
+**Do not take `t3_debugfs_mounted` as a live system edit.** In that set, later activity in other files brings the original timestamps back. Through the device, the edit stays. The `_chmod` variants change the target itself afterwards: without dropping the caches, atime, mtime and crtime return to the original values and ctime gets the time of the `chmod`; after dropping them, the edit stays and only ctime changes. `final_state` in each manifest shows what is left.
 
 ### Why T5 has two forms
 
