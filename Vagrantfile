@@ -7,7 +7,8 @@ Vagrant.configure("2") do |config|
 
   config.vm.provider "virtualbox" do |vb|
     vb.memory = 2048
-    vb.cpus = 2
+    # More than one vCPU can hang the boot when VirtualBox runs on top of Hyper-V
+    vb.cpus = 1
   end
 
   config.vm.provision "shell", inline: <<-SHELL
