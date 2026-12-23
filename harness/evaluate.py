@@ -1,9 +1,9 @@
-"""Run FJTA and The Sleuth Kit on the corpus and compare them with the manifests.
+"""Run FJTA, The Sleuth Kit and Plaso on the corpus and compare them with the manifests.
 
 FJTA raises TIMESTOMP events, so it is scored: did it flag the manipulated
-file, and which timestamps? The Sleuth Kit only shows timestamps, so it is
-checked for correct values, and two well-known signs are looked for in what
-istat shows: a time earlier than crtime, and zero nanoseconds.
+file, and which timestamps? The Sleuth Kit and Plaso only show timestamps, so
+they are checked for correct values. Two well-known signs are looked for in
+what istat shows: a time earlier than crtime, and zero nanoseconds.
 
 Run inside the VM, after harness/setup_tools.sh:
     python3 harness/evaluate.py build/*.manifest.json --out results/
@@ -18,14 +18,18 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 FIELDS = ("atime", "mtime", "ctime", "crtime")
 ISTAT_LABELS = {"Accessed": "atime", "File Modified": "mtime",
                 "Inode Modified": "ctime", "File Created": "crtime"}
+PLASO_LABELS = {"Last Access Time": "atime", "Content Modification Time": "mtime",
+                "Metadata Modification Time": "ctime", "Creation Time": "crtime"}
+PLASO_IMAGE = "ext4tc-plaso"  # local tag set by harness/setup_tools.sh
 CONDITIONS = ("no activity", "light activity", "busy", "128-byte inodes")
 COLUMNS = ("scenario", "op", "technique", "condition", "target", "fjta", "fjta_fields", "fjta_missed_fields",
-           "fjta_other_files", "tsk_values_correct", "inode_signs")
+           "fjta_other_files", "tsk_values_correct", "plaso_values_correct", "inode_signs")
 
 
 def run(*cmd: str) -> str:
@@ -125,6 +129,52 @@ def inode_signs(t: dict) -> list[str]:
     return signs + ([f"zero ns: {' '.join(zero)}"] if zero else [])
 
 
+# --- Plaso --------------------------------------------------------------
+
+def parse_plaso(text: str) -> dict[int, dict]:
+    """psort `json_line` output of the filestat parser -> inode -> timestamps."""
+    out: dict[int, dict] = {}
+    for line in text.splitlines():
+        e = json.loads(line)
+        if e.get("data_type") != "fs:stat" or e["timestamp_desc"] not in PLASO_LABELS:
+            continue
+        t = e["date_time"]
+        # 128-byte inodes give PosixTime, in whole seconds
+        scale = {"PosixTimeInNanoseconds": 10**9, "PosixTime": 1}[t["__class_name__"]]
+        sec, rest = divmod(t["timestamp"], scale)
+        out.setdefault(int(e["inode"]), {})[PLASO_LABELS[e["timestamp_desc"]]] = {"sec": sec, "nsec": rest}
+    return out
+
+
+def plaso_result(timeline: dict[int, dict] | None, inode: int, truth: dict) -> str:
+    if timeline is None:
+        return "tool error"
+    return "yes" if timeline.get(inode) == truth else "no"
+
+
+def run_plaso(img: Path) -> tuple[str | None, str]:
+    """Timeline of one image as JSON lines (None if Plaso failed) and its log.
+
+    Only the filestat parser runs: the corpus has no logs or databases to parse."""
+    quiet = ["-q", "--status_view", "none"]
+    with tempfile.TemporaryDirectory() as tmp:
+        os.chmod(tmp, 0o777)  # the container runs as its own user
+        docker = ["sudo", "docker", "run", "--rm", "--network", "none", "-v", f"{img.resolve().parent}:/img:ro",
+                  "-v", f"{tmp}:/out", PLASO_IMAGE]
+        log = ""
+        for args in (["log2timeline", *quiet, "--single-process", "--hashers", "none", "--parsers", "filestat",
+                      "--partitions", "all", "--logfile", "/out/1.log.gz", "--storage-file", "/out/t.plaso",
+                      f"/img/{img.name}"],
+                     ["psort", *quiet, "-o", "json_line", "--logfile", "/out/2.log.gz", "-w", "/out/t.jsonl",
+                      "/out/t.plaso"]):
+            p = subprocess.run([*docker, *args], capture_output=True, text=True)
+            log += p.stdout + p.stderr
+            if p.returncode:
+                return None, log
+        timeline = Path(tmp, "t.jsonl")
+        return (timeline.read_text() if timeline.exists() else None), log
+
+
 # --- report -------------------------------------------------------------
 
 def condition(m: dict) -> str:
@@ -135,7 +185,7 @@ def condition(m: dict) -> str:
     return "light activity" if m.get("post_activity", {}).get("files") else "no activity"
 
 
-def evaluate(mpath: Path, fjta_dir: Path, raw: Path | None = None) -> list[dict]:
+def evaluate(mpath: Path, fjta_dir: Path, raw: Path | None = None, plaso: bool = False) -> list[dict]:
     """Score one image. With `raw`, keep what each tool printed in that folder."""
     m = json.loads(mpath.read_text())
     img = str(mpath.parent / m["image"])
@@ -155,6 +205,14 @@ def evaluate(mpath: Path, fjta_dir: Path, raw: Path | None = None) -> list[dict]
     else:
         flagged = fjta_flags([json.loads(line) for line in p.stdout.splitlines()])
     body = parse_bodyfile(keep("bodyfile", run("fls", "-r", "-m", "/", "-z", "UTC", img)))
+    timeline = None
+    if plaso:
+        text, log = run_plaso(mpath.parent / m["image"])
+        keep("plaso.log", log)
+        if text is None:
+            print(f"Plaso failed on {m['image']}", file=sys.stderr)
+        else:
+            timeline = parse_plaso(keep("plaso.jsonl", text))
     targets = {op["after"]["inode"] for op in m["operations"] if not is_control(op)}
     rows = []
     for op in m["operations"]:
@@ -166,6 +224,7 @@ def evaluate(mpath: Path, fjta_dir: Path, raw: Path | None = None) -> list[dict]
                      "condition": condition(m), "mounted": bool(op.get("while_mounted")),
                      "target": op["target"], **classify(op, final, flagged, targets),
                      "tsk_values_correct": "yes" if correct else "no",
+                     "plaso_values_correct": plaso_result(timeline, ino, truth) if plaso else "not run",
                      "inode_signs": inode_signs(shown)})
     return rows
 
@@ -192,14 +251,16 @@ def write_report(rows: list[dict], out: Path, versions: dict) -> None:
         w.writerow(COLUMNS)
         w.writerows([[cell(r[c]) for c in COLUMNS] for r in rows])
     lines = ["# Tool evaluation", "",
-             "Generated by `harness/evaluate.py`; see `docs/evaluation.md` for how to read it.", "",
+             "Generated by `harness/evaluate.py`; see `docs/methodology.md` for how to read it.", "",
              *[f"- {k}: {v}" for k, v in versions.items()], "",
              "## FJTA, by technique and condition", "", *matrix(rows, lambda r: r["fjta"]), "",
              "## The Sleuth Kit, timestamps shown correctly", "",
-             *matrix(rows, lambda r: r["tsk_values_correct"]), "", "## By operation", "",
+             *matrix(rows, lambda r: r["tsk_values_correct"]), "",
+             "## Plaso, timestamps shown correctly", "",
+             *matrix(rows, lambda r: r["plaso_values_correct"]), "", "## By operation", "",
              "| Scenario | Technique | Condition | File | FJTA | Timestamps flagged | Not flagged | Other files flagged "
-             "| TSK values correct | Signs in the inode |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             "| TSK values correct | Plaso values correct | Signs in the inode |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append("| " + " | ".join(cell(r[c]) for c in COLUMNS if c != "op") + " |")
     (out / "evaluation.md").write_text("\n".join(lines) + "\n")
@@ -214,7 +275,7 @@ def main() -> None:
     raw = a.out / "raw"
     raw.mkdir(parents=True, exist_ok=True)
     rows = [r for m in sorted(a.manifests, key=lambda p: p.name.split(".")[0])
-            for r in evaluate(m, a.fjta, raw)]
+            for r in evaluate(m, a.fjta, raw, plaso=True)]
     env = json.loads(a.manifests[0].read_text())["environment"]
     version = re.search(r'"(.+)"', (a.fjta / "journalparser/version.py").read_text()).group(1)
     commit = run("git", "-C", str(a.fjta), "describe", "--always", "--dirty").strip()
@@ -223,6 +284,8 @@ def main() -> None:
         "pytsk3 (used by FJTA)": run(str(a.fjta / ".venv/bin/python"), "-c",
                                      "import pytsk3; print(pytsk3.get_version())").strip(),
         "The Sleuth Kit": run("istat", "-V").strip().split()[-1],
+        "Plaso": run("sudo", "docker", "run", "--rm", "--network", "none", PLASO_IMAGE,
+                     "log2timeline", "--version").strip().split()[-1],
         "Corpus built with": f"kernel {env['kernel']}, {env['e2fsprogs']}"})
     print((a.out / "evaluation.md").read_text())
 

@@ -1,10 +1,12 @@
 """Tests for the scoring rules. No tools, images or VM needed."""
+import json
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
-from evaluate import classify, condition, fjta_flags, inode_signs, matrix, parse_bodyfile, parse_istat  # noqa: E402
+from evaluate import (classify, condition, fjta_flags, inode_signs, matrix, parse_bodyfile,  # noqa: E402
+                      parse_istat, parse_plaso, plaso_result)
 
 FIELDS = ("atime", "mtime", "ctime", "crtime")
 REAL, FAKE = {"sec": 2000, "nsec": 5}, {"sec": 1000, "nsec": 5}
@@ -85,6 +87,24 @@ class Scoring(unittest.TestCase):
         self.assertEqual(t, {"atime": REAL, "mtime": {"sec": 1000, "nsec": 0}})
         self.assertEqual(parse_bodyfile("0|/a|13|r/rrw-r--r--|0|0|1|1|2|3|4"),
                          {13: {"atime": 1, "mtime": 2, "ctime": 3, "crtime": 4}})
+
+    def test_plaso_timeline(self):
+        def line(desc, cls, value, data_type="fs:stat"):
+            return json.dumps({"data_type": data_type, "inode": "13", "timestamp_desc": desc,
+                               "date_time": {"__class_name__": cls, "timestamp": value}})
+        t = parse_plaso("\n".join([
+            line("Last Access Time", "PosixTimeInNanoseconds", 2000 * 10**9 + 5),
+            line("Content Modification Time", "PosixTime", 1000),
+            line("Creation Time", "PosixTimeInNanoseconds", -1),
+            line("Creation Time", "PosixTime", 7, "other:data")]))
+        self.assertEqual(t, {13: {"atime": REAL, "mtime": {"sec": 1000, "nsec": 0},
+                                  "crtime": {"sec": -1, "nsec": 999999999}}})
+
+    def test_plaso_result(self):
+        self.assertEqual(plaso_result({13: real}, 13, real), "yes")
+        self.assertEqual(plaso_result({13: fake}, 13, real), "no")
+        self.assertEqual(plaso_result({}, 13, real), "no")
+        self.assertEqual(plaso_result(None, 13, real), "tool error")
 
     def test_inode_signs(self):
         self.assertEqual(inode_signs(real), [])
