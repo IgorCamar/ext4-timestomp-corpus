@@ -6,7 +6,7 @@ The images are written by the real Linux kernel and e2fsprogs, with the journal 
 
 Before using the corpus, read the [datasheet](docs/datasheet.md): what it contains, what it is for and what it is not for.
 
-> Status: v0.1 in progress. Techniques T0–T4 and five controls of legitimate use are implemented, and FJTA, The Sleuth Kit and Plaso are evaluated ([results](results/evaluation.md)). Next: the published images.
+> Status: v0.1 in progress. Techniques T0–T6 and five controls of legitimate use are implemented, and FJTA, The Sleuth Kit and Plaso are evaluated ([results](results/evaluation.md)). Next: the published images.
 
 ## Requirements
 
@@ -44,7 +44,7 @@ Inside the VM:
 ```bash
 bash harness/setup_tools.sh   # installs the tools, a few minutes the first time
 python3 harness/evaluate.py build/*.manifest.json --out results/
-sudo FJTA_DIR=$HOME/fjta python3 harness/persistence.py --out results/   # about 1 minute
+sudo FJTA_DIR=$HOME/fjta python3 harness/persistence.py --out results/   # a few minutes
 ```
 
 | Output | Contents | In git |
@@ -70,8 +70,8 @@ bash harness/package_dataset.sh 0.1.0   # writes build/ext4-timestomp-corpus-0.1
 | T2 | `cp --preserve=timestamps` | yes |
 | T3 | `debugfs set_inode_field` (any of atime, mtime, ctime, crtime), mounted or not | yes |
 | T4 | File created or modified under a shifted system clock | yes (VM only) |
-| T5 | Direct raw write to the inode | planned |
-| T6 | Nanosecond field set to zero or arbitrary values | planned |
+| T5 | Direct raw write to the inode, with the inode checksum updated or left as it was | yes |
+| T6 | Nanosecond field set to zero or to an arbitrary value, seconds unchanged | yes |
 
 The controls are **legitimate** operations. A tool that flags them raises a false alarm.
 
@@ -85,16 +85,17 @@ The controls are **legitimate** operations. A tool that flags them raises a fals
 
 ## Scenarios
 
-One recipe per scenario, 34 in total, all with `data=ordered`. The suffix gives the variant:
+One recipe per scenario, 70 in total. The suffix gives the variant:
 
-| Suffix | Variant | T0–T4 | C1–C5 |
+| Suffix | Variant | T0–T6 | C1–C5 |
 |---|---|---|---|
 | none | 64 MiB, 256-byte inodes, no later activity | yes | yes |
 | `_light` | 20 new 4 KiB files afterwards | yes | yes |
-| `_busy` | 256 MiB, 2,000 existing files, then 10 rounds that create 20 files and delete the previous 20 | yes | no |
-| `_i128` | 128-byte inodes, which have no crtime and no nanoseconds | yes | no |
+| `_busy` | 256 MiB, 2,000 existing files, then 10 rounds that create 20 files and delete the previous 20 | yes | yes |
+| `_i128` | 128-byte inodes, which have no crtime and no nanoseconds | yes, except T6 | yes |
+| `_journal`, `_writeback` | As `_light`, mounted with `data=journal` or `data=writeback` instead of `data=ordered` | T0–T3 | no |
 
-T3 has two sets, `t3_debugfs` (unmounted) and `t3_debugfs_mounted`.
+Some techniques have two sets: T3 unmounted (`t3_debugfs`) and mounted (`t3_debugfs_mounted`), T4 creating (`t4_clock`) and modifying a file (`t4_clock_modify`), T5 with a correct (`t5_raw`) and an old checksum (`t5_raw_old_checksum`), and T6 with zero (`t6_zero_ns`) and arbitrary nanoseconds (`t6_arbitrary_ns`).
 
 To add a scenario, copy a file in `recipes/`, give it a new `id` and run the generator on it.
 
