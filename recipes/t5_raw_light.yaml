@@ -1,0 +1,16 @@
+id: t5_raw_light
+description: Raw write into the image file changes all four timestamps of the inode and updates the inode checksum, followed by light activity.
+filesystem:
+  size_mb: 64
+  inode_size: 256
+  journal_mode: ordered
+files:
+  - {path: bin/tool.bin, size: 8192}
+operations:
+  - technique: T5
+    target: bin/tool.bin
+    fields: [crtime, ctime, mtime, atime]
+    value: "2020-01-15T09:30:00.123456Z"
+    update_checksum: true
+post_activity:
+  files: 20

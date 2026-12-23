@@ -1,0 +1,18 @@
+id: t2_cp_preserve_i128
+description: cp --preserve=timestamps copies an old file's atime and mtime onto a new copy, on 128-byte inodes.
+filesystem:
+  size_mb: 64
+  inode_size: 128
+  journal_mode: ordered
+files:
+  - {path: docs/old_manual.txt, size: 2048}
+operations:
+  - technique: T1          # make the source look old first
+    target: docs/old_manual.txt
+    fields: [atime, mtime]
+    value: "2019-06-01T08:00:00Z"
+  - technique: T2
+    source: docs/old_manual.txt
+    target: bin/tool.bin
+post_activity:
+  files: 0

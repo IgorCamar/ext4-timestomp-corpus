@@ -1,0 +1,17 @@
+id: c3_rsync_busy
+description: Legitimate. rsync -a restores an old file from another file system, on a larger image in heavier use.
+filesystem:
+  size_mb: 256
+  inode_size: 256
+  journal_mode: ordered
+background_files: 2000
+files:
+  - {path: docs/report.txt, size: 2048}
+operations:
+  - technique: C3
+    target: bin/tool.bin
+    size: 8192
+    value: "2019-06-01T08:00:00Z"
+post_activity:
+  files: 20
+  rounds: 10

@@ -3,3 +3,6 @@ build/
 *.img
 .vagrant/
 __pycache__/
+
+# Raw tool output goes to Zenodo with the images; the final tables stay in git
+results/raw/

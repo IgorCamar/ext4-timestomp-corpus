@@ -45,17 +45,24 @@ def _decode(sec_hex: str, extra_hex: str | None) -> Timestamp:
     return Timestamp(sec, nsec)
 
 
+def _stat(image: str, path: str, *options: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["debugfs", *options, "-R", f"stat {path}", image],
+                          capture_output=True, text=True, check=True)
+
+
 def read_inode(image: str, path: str) -> dict:
-    out = subprocess.run(
-        ["debugfs", "-R", f"stat {path}", image],
-        capture_output=True, text=True, check=True,
-    ).stdout
+    """`checksum_valid: false` is added when the inode checksum does not match."""
+    p = _stat(image, path)
+    bad_checksum = "checksum does not match" in p.stderr
+    out = _stat(image, path, "-n").stdout if bad_checksum else p.stdout  # -n: ignore checksums
     m = _INODE.search(out)
     if not m:
         raise FileNotFoundError(f"{path} not found in {image}")
     result: dict = {"path": path, "inode": int(m.group(1))}
     for field, sec_hex, extra_hex in _TS.findall(out):
         result[field] = asdict(_decode(sec_hex, extra_hex or None))
+    if bad_checksum:
+        result["checksum_valid"] = False
     return result
 
 

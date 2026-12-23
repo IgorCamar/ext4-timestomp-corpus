@@ -1,0 +1,17 @@
+id: t6_arbitrary_ns_busy
+description: debugfs sets the nanoseconds of all four timestamps to an arbitrary value and keeps the seconds, on the unmounted image, on a larger image in heavier use.
+filesystem:
+  size_mb: 256
+  inode_size: 256
+  journal_mode: ordered
+background_files: 2000
+files:
+  - {path: bin/tool.bin, size: 8192}
+operations:
+  - technique: T6
+    target: bin/tool.bin
+    fields: [crtime, ctime, mtime, atime]
+    nsec: 123456789
+post_activity:
+  files: 20
+  rounds: 10

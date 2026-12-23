@@ -1,11 +1,13 @@
 cff-version: 1.2.0
 message: "If you use this corpus or software, please cite it as below."
-title: "ext4-timestomp-corpus: ext4 images with documented timestamp manipulation and ground truth"
+title: "What timestomping leaves in ext4: a kernel-built corpus and an evaluation of open-source forensic tools"
 type: software
 authors:
-  - family-names: "Câmara"
-    given-names: "Igor"
+  - family-names: "Silva"
+    given-names: "Igor C. C."
+    orcid: "https://orcid.org/0009-0009-5906-4176"
 version: "0.1.0"
+doi: "10.5281/zenodo.25577934"
 license: Apache-2.0
 repository-code: "https://github.com/IgorCamar/ext4-timestomp-corpus"
 keywords:
