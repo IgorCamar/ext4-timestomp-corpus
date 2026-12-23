@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this corpus or software, please cite it as below."
+title: "ext4-timestomp-corpus: ext4 images with documented timestamp manipulation and ground truth"
+type: software
+authors:
+  - family-names: "Câmara"
+    given-names: "Igor"
+version: "0.1.0"
+license: Apache-2.0
+repository-code: "https://github.com/IgorCamar/ext4-timestomp-corpus"
+keywords:
+  - digital forensics
+  - ext4
+  - timestomping
+  - anti-forensics
+  - dataset
