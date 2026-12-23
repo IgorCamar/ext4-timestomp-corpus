@@ -6,7 +6,7 @@ What the corpus contains, how it was made and what it can and cannot be used for
 |---|---|
 | Name | ext4-timestomp-corpus |
 | Version | 0.1.0 |
-| Author | Igor Câmara |
+| Author | Igor C. C. Silva |
 | Contents | 80 ext4 images, 80 manifests, raw output of three tools |
 | Size | About 315 MB to download, 8.4 GiB uncompressed (62 images of 64 MiB and 18 of 256 MiB) |
 | Licence | CC BY 4.0 for images and manifests, Apache-2.0 for the code |

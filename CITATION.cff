@@ -3,8 +3,8 @@ message: "If you use this corpus or software, please cite it as below."
 title: "ext4-timestomp-corpus: ext4 images with documented timestamp manipulation and ground truth"
 type: software
 authors:
-  - family-names: "Câmara"
-    given-names: "Igor"
+  - family-names: "Silva"
+    given-names: "Igor C. C."
 version: "0.1.0"
 license: Apache-2.0
 repository-code: "https://github.com/IgorCamar/ext4-timestomp-corpus"
