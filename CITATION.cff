@@ -5,7 +5,9 @@ type: software
 authors:
   - family-names: "Silva"
     given-names: "Igor C. C."
+    orcid: "https://orcid.org/0009-0009-5906-4176"
 version: "0.1.0"
+doi: "10.5281/zenodo.25577934"
 license: Apache-2.0
 repository-code: "https://github.com/IgorCamar/ext4-timestomp-corpus"
 keywords:

@@ -2,11 +2,11 @@
 
 A reproducible corpus of ext4 images with **documented timestamp manipulation (timestomping)** and ground truth, plus a harness to verify the images and evaluate forensic tools against them.
 
-The images are written by the real Linux kernel and e2fsprogs, with the journal enabled, and the ground truth is read back from each image. This repository holds the recipes and the code that builds, verifies and evaluates the corpus. It does not contain the images.
+The images are written by the real Linux kernel and e2fsprogs, with the journal enabled, and the ground truth is read back from each image. This repository holds the recipes and the code that builds, verifies and evaluates the corpus. It does not contain the images, which are [on Zenodo](https://doi.org/10.5281/zenodo.25577910).
 
 Before using the corpus, read the [datasheet](docs/datasheet.md): what it contains, what it is for and what it is not for.
 
-> Status: v0.1 in progress. Techniques T0–T6 and five controls of legitimate use are implemented, and FJTA, The Sleuth Kit and Plaso are evaluated ([results](results/evaluation.md)). Next: the published images.
+> Version 0.1.0. Techniques T0–T6 and five controls of legitimate use are implemented, and FJTA, The Sleuth Kit and Plaso are evaluated ([results](results/evaluation.md)).
 
 ## Requirements
 
@@ -136,4 +136,12 @@ Code: Apache-2.0 (`LICENSE`). Corpus images, manifests and tool output: CC BY 4.
 
 ## Citing
 
-See `CITATION.cff`.
+Cite what you used:
+
+| | DOI |
+|---|---|
+| Images, manifests and raw tool output | [10.5281/zenodo.25577910](https://doi.org/10.5281/zenodo.25577910) |
+| Code and recipes | [10.5281/zenodo.25577934](https://doi.org/10.5281/zenodo.25577934) |
+| Technical report | [10.5281/zenodo.25577942](https://doi.org/10.5281/zenodo.25577942) |
+
+`CITATION.cff` has the citation of the code.
