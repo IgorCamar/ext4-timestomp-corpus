@@ -47,6 +47,17 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def private_mounts() -> None:
+    """Hide the mounts of this process from the rest of the system.
+
+    A clock jump makes systemd start overdue services, some with their own copy
+    of the mount table. While one runs, an unmounted image is still in use and
+    can change after its hash was taken.
+    """
+    os.unshare(os.CLONE_NEWNS)
+    sh("mount", "--make-rprivate", "/")
+
+
 def in_disposable_vm() -> bool:
     """T4 and C4 change the system clock, so they only run where that is harmless."""
     return os.environ.get("EXT4TC_DISPOSABLE_VM") == "1"
@@ -79,6 +90,11 @@ class Image:
             sh("sync")
             sh("umount", str(self.mnt))
             self.mounted = False
+            deadline = time.monotonic() + 10
+            while sh("losetup", "-j", str(self.path)):  # still in use, so it can still change
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f"{self.path} is still in use after umount")
+                time.sleep(0.05)
 
     def p(self, rel: str) -> Path:
         return self.mnt / rel.lstrip("/")
@@ -307,6 +323,7 @@ def main() -> None:
     a = ap.parse_args()
     if os.geteuid() != 0:
         sys.exit("run as root inside the VM (mount and debugfs -w need it)")
+    private_mounts()
     for r in a.recipes:
         print(build(r, a.out))
 
