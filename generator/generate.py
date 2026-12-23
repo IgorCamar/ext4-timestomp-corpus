@@ -28,8 +28,9 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
 from inspect_inode import read_inode  # noqa: E402
+from raw_inode import write_timestamps  # noqa: E402
 
-TECHNIQUES = {"T0", "T1", "T2", "T3", "T4",       # manipulation (T0: none)
+TECHNIQUES = {"T0", "T1", "T2", "T3", "T4", "T5", "T6",  # manipulation (T0: none)
               "C1", "C2", "C3", "C4", "C5"}       # legitimate use, see README
 DEBUGFS_FIELDS = {"atime", "mtime", "ctime", "crtime"}
 
@@ -61,6 +62,8 @@ class Image:
     def create(self) -> None:
         sh("truncate", "-s", f"{self.fs.get('size_mb', 64)}M", str(self.path))
         args = ["mkfs.ext4", "-q", "-F", "-I", str(self.fs.get("inode_size", 256))]
+        if self.fs.get("journal_mb"):  # otherwise mkfs.ext4 chooses by image size
+            args += ["-J", f"size={self.fs['journal_mb']}"]
         if self.fs.get("label"):
             args += ["-L", self.fs["label"]]
         sh(*args, str(self.path))
@@ -121,6 +124,12 @@ def to_debugfs_time(value: str) -> str:
     return t.strftime("%Y%m%d%H%M%S")
 
 
+def to_stamp(value: str) -> dict:
+    """ISO 8601 -> {"sec", "nsec"}."""
+    t = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return {"sec": int(t.replace(microsecond=0).timestamp()), "nsec": t.microsecond * 1000}
+
+
 def apply_op(img: Image, op: dict) -> None:
     tech, target = op["technique"], op["target"]
     if tech == "T0":
@@ -156,6 +165,17 @@ def apply_op(img: Image, op: dict) -> None:
             elif action == "modify":
                 with open(img.p(target), "ab") as f:
                     f.write(b"x")
+    elif tech == "T5":  # bytes written into the image file, without kernel or e2fsprogs
+        img.umount()
+        stamp = to_stamp(op["value"])
+        write_timestamps(img.path, "/" + target.lstrip("/"), {f: stamp for f in op["fields"]},
+                         op["update_checksum"])
+    elif tech == "T6":  # only the nanoseconds change; the low 2 bits extend the seconds
+        img.umount()
+        now = read_inode(str(img.path), "/" + target.lstrip("/"))
+        for field in op["fields"]:
+            extra = op["nsec"] << 2 | (now[field]["sec"] >> 32 & 3)
+            sh("debugfs", "-w", "-R", f"set_inode_field {target} {field}_extra {extra}", str(img.path))
     elif tech in ("C1", "C2", "C3"):
         img.mount()
         copy_from_outside(img, op)

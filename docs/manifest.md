@@ -8,7 +8,7 @@ One JSON file per image.
 | `scenario` | Recipe id |
 | `image`, `image_sha256` | Image file name and hash |
 | `environment` | Kernel release, e2fsprogs version, generation time (UTC) |
-| `filesystem` | Size, inode size, journal mode from the recipe |
+| `filesystem` | Size, inode size, journal mode and, if set, journal size (`journal_mb`) from the recipe |
 | `background_files`, `post_activity` | Files written before the first operation, and activity after the last one |
 | `operations[]` | One entry per operation, in order |
 | `final_state` | Timestamps of every touched file after all operations and post-activity |
@@ -18,6 +18,7 @@ Each operation keeps its recipe fields (`technique`, `target`, `fields`, `value`
 - `real_time_utc`: when it was applied;
 - `before` / `after`: the target's inode number and timestamps, read from the image with `debugfs` (not from the page cache). A mounted image is synced, not unmounted, so reading adds no gap to the journal sequence;
 - `exists: false` in `before` means that the operation created the file;
+- `checksum_valid: false` in `after` and `final_state`: the inode checksum does not match the inode. It only appears after a raw write that leaves the old checksum (T5);
 - `source_before` / `source_after` (T2 only): the source file, because reading it can change its atime.
 
 Timestamps are stored as on disk: `{"sec": <int>, "nsec": <int>}`, decoded from the ext4 inode including the extra epoch bits. Images with 128-byte inodes have no `crtime`, and their `nsec` is always 0.

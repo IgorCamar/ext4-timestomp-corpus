@@ -37,6 +37,8 @@ VALID = {
              source_before=inode(atime=FAKE, mtime=FAKE), source_after=inode(mtime=FAKE)),
     "T3": op("T3", inode(crtime=KEPT_NS), fields=["crtime"]),
     "T4": op("T4", inode(**{f: KEPT_NS for f in FIELDS}), MISSING),
+    "T5": op("T5", inode(**{f: FAKE for f in FIELDS}), fields=list(FIELDS), update_checksum=True),
+    "T6": op("T6", inode(**{f: {**NOW, "nsec": 0} for f in FIELDS}), fields=list(FIELDS), nsec=0),
     "C1": op("C1", inode(atime=FAKE, mtime=FAKE), MISSING),
     "C2": op("C2", inode(mtime=FAKE), MISSING),
     "C3": op("C3", inode(mtime=FAKE), MISSING),
@@ -75,6 +77,16 @@ class CheckOp(unittest.TestCase):
         before, after = inode(), inode(atime=FAKE, mtime=FAKE)
         del before["crtime"], after["crtime"]
         self.assertEqual(check_op(op("T1", after, before)), [])
+
+    def test_t5_checksum_must_be_in_the_expected_state(self):
+        kept = {**copy.deepcopy(VALID["T5"]), "update_checksum": False}
+        self.assertTrue(check_op(kept))
+        kept["after"]["checksum_valid"] = False
+        self.assertEqual(check_op(kept), [])
+        self.assertTrue(check_op({**kept, "update_checksum": True}))
+
+    def test_wrong_checksum_after_another_technique_is_reported(self):
+        self.assertTrue(check_op(op("T0", inode(checksum_valid=False))))
 
     def test_unknown_technique_is_reported(self):
         self.assertTrue(check_op(op("T9", inode())))

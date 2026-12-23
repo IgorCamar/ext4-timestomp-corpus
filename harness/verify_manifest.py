@@ -106,6 +106,17 @@ def check_op(op: dict) -> list[str]:
         for f in stamped:
             near(f, shifted, "shifted clock time")
         unchanged(f for f in FIELDS if f not in stamped)
+    elif tech == "T5":
+        want = parse_time(op["value"])
+        if "crtime" not in fields:  # 128-byte inodes have no nanoseconds
+            want["nsec"] = 0
+        for f in op["fields"]:
+            equals(f, want, "requested value")
+        unchanged(f for f in FIELDS if f not in op["fields"])
+    elif tech == "T6":
+        for f in op["fields"]:
+            equals(f, {"sec": before[f]["sec"], "nsec": op["nsec"]}, "same second, requested nanoseconds")
+        unchanged(f for f in FIELDS if f not in op["fields"])
     elif tech in ("C1", "C2", "C3"):  # an old file arrives from another file system
         old = parse_time(op["value"])
         equals("mtime", old, "source value")
@@ -126,6 +137,9 @@ def check_op(op: dict) -> list[str]:
         unchanged(("atime", "crtime"))
     else:
         problems.append(f"no expected effect defined for {tech}")
+    # only a raw write that skips the checksum may leave it wrong
+    if after.get("checksum_valid", True) != op.get("update_checksum", True):
+        problems.append("inode checksum is not in the expected state")
     return problems
 
 
@@ -152,7 +166,7 @@ def main(mpath: str) -> int:
         if after.get("exists") is False:
             continue
         now = read_inode(str(img), "/" + target.lstrip("/"))
-        for f in FIELDS:
+        for f in (*FIELDS, "checksum_valid"):
             if now.get(f) != after.get(f):
                 problems.append(f"{target}: {f} differs from manifest")
 
