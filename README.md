@@ -4,7 +4,9 @@ A reproducible corpus of ext4 images with **documented timestamp manipulation (t
 
 The images are written by the real Linux kernel and e2fsprogs, with the journal enabled, and the ground truth is read back from each image. This repository holds the recipes and the code that builds, verifies and evaluates the corpus. It does not contain the images.
 
-> Status: v0.1 in progress. Techniques T0–T4 and five controls of legitimate use are implemented, and FJTA and The Sleuth Kit are evaluated ([results](results/evaluation.md)). Next: Plaso and the published images.
+Before using the corpus, read the [datasheet](docs/datasheet.md): what it contains, what it is for and what it is not for.
+
+> Status: v0.1 in progress. Techniques T0–T4 and five controls of legitimate use are implemented, and FJTA, The Sleuth Kit and Plaso are evaluated ([results](results/evaluation.md)). Next: the published images.
 
 ## Requirements
 
@@ -40,7 +42,7 @@ When you are done, leave the VM with `exit` and stop it with `vagrant halt`, or 
 Inside the VM:
 
 ```bash
-bash harness/setup_tools.sh   # builds the tools, about 4 minutes the first time
+bash harness/setup_tools.sh   # installs the tools, a few minutes the first time
 python3 harness/evaluate.py build/*.manifest.json --out results/
 sudo FJTA_DIR=$HOME/fjta python3 harness/persistence.py --out results/   # about 1 minute
 ```
@@ -49,9 +51,15 @@ sudo FJTA_DIR=$HOME/fjta python3 harness/persistence.py --out results/   # about
 |---|---|---|
 | [`results/evaluation.md`](results/evaluation.md), [`.csv`](results/evaluation.csv) | Final tables: technique × condition for each tool, and every operation | yes |
 | [`results/persistence.md`](results/persistence.md) | The evaluation repeated after more and more activity | yes |
-| `results/raw/` | What each tool printed: FJTA timelines and logs, bodyfiles, `istat` | no, goes to Zenodo with the images |
+| `results/raw/` | What each tool printed: FJTA timelines and logs, bodyfiles, `istat`, Plaso timelines | no, goes to Zenodo with the images |
 
-To check the tables, run the commands above and compare with `git diff results/`. See [`docs/evaluation.md`](docs/evaluation.md) for what each column means.
+To check the tables, run the commands above and compare with `git diff results/`. See the [methodology](docs/methodology.md) for what each column means.
+
+To pack the images and the raw output for publication, with checksums:
+
+```bash
+bash harness/package_dataset.sh 0.1.0   # writes build/ext4-timestomp-corpus-0.1.0/
+```
 
 ## Techniques
 
@@ -96,9 +104,9 @@ To add a scenario, copy a file in `recipes/`, give it a new `id` and run the gen
 |---|---|
 | `recipes/` | One YAML file per scenario |
 | `generator/` | Builds an image and its manifest from a recipe |
-| `harness/` | Verifies manifests, installs the tools and evaluates them |
+| `harness/` | Verifies manifests, installs and evaluates the tools, and packs the corpus |
 | `results/` | Final tables of the evaluation; `raw/` is not in git |
-| `docs/` | [Manifest format](docs/manifest.md) and [evaluation](docs/evaluation.md) |
+| `docs/` | [Datasheet](docs/datasheet.md), [methodology](docs/methodology.md) and [manifest format](docs/manifest.md) |
 | `tests/` | Unit tests |
 | `build/` | Generated images and manifests (not in git) |
 
@@ -122,7 +130,7 @@ Synthetic data only, no real case images. All techniques are publicly documented
 
 ## Licence
 
-Code: Apache-2.0 (`LICENSE`). Corpus images and manifests: CC BY 4.0 (`LICENSE-DATA`).
+Code: Apache-2.0 (`LICENSE`). Corpus images, manifests and tool output: CC BY 4.0 (`LICENSE-DATA`).
 
 ## Citing
 
